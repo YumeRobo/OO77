@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D First-Person Game</title>
+    <link rel="stylesheet" href="style.css" />
+    <!-- Three.js を CDN から ES Module 形式で読み込むための Import Map -->
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.128.0/build/three.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <!-- 3D 描画用のコンテナ -->
+    <div id="game-container"></div>
+
+    <!-- 画面中央のクロスヘア（照準） -->
+    <div id="crosshair"></div>
+
+    <!-- プレイ中の HUD (UI表示) -->
+    <div id="hud">
+      <!-- 左上：プレイヤー情報 -->
+      <div class="hud-panel left-panel">
+        <div class="hud-row font-display">
+          <span class="hud-label">STAGE</span>
+          <span id="hud-level" class="hud-value text-indigo-400">1</span>
+        </div>
+        <!-- HPバー -->
+        <div class="hp-container">
+          <div class="hp-label">HP</div>
+          <div class="hp-bar-bg">
+            <div id="hp-bar" class="hp-bar-fill" style="width: 100%;"></div>
+          </div>
+          <div id="hp-text" class="hp-text">100 / 100</div>
+        </div>
+        <!-- 武器と弾薬 -->
+        <div class="weapon-container">
+          <div id="weapon-name" class="weapon-name">HANDGUN</div>
+          <div class="ammo-container">
+            <span id="hud-ammo" class="hud-value">0</span>
+            <span class="ammo-slash">/</span>
+            <span class="ammo-max">∞</span>
+          </div>
+        </div>
+        <!-- 鍵の所持状態 -->
+        <div id="key-indicator" class="key-indicator locked">
+          <span class="key-icon">🔑</span>
+          <span id="key-text" class="key-text">GATE KEY REQUIRED</span>
+        </div>
+      </div>
+
+      <!-- 中央上：スコアと敵情報 -->
+      <div class="hud-panel center-panel">
+        <div class="hud-stats-grid">
+          <div class="hud-stat-box">
+            <div class="stat-label">SCORE</div>
+            <div id="hud-score" class="stat-value text-yellow-400">00000</div>
+          </div>
+          <div class="hud-stat-box">
+            <div class="stat-label">HI-SCORE</div>
+            <div id="hud-highscore" class="stat-value text-yellow-600">00000</div>
+          </div>
+          <div class="hud-stat-box">
+            <div class="stat-label">ENEMIES</div>
+            <div id="hud-enemies" class="stat-value text-rose-500">0 / 0</div>
+          </div>
+        </div>
+        <div id="game-message" class="game-message"></div>
+      </div>
+
+      <!-- 右上：ミニマップ -->
+      <div class="hud-panel right-panel">
+        <div class="minimap-container">
+          <canvas id="minimap" width="150" height="150"></canvas>
+          <div class="minimap-title">MINIMAP</div>
+        </div>
+        <!-- 一時停止ボタン (スマホ対応) -->
+        <button id="btn-pause-hud" class="px-3 py-1.5 mt-2 w-full text-xs font-bold uppercase tracking-wider rounded border border-indigo-500/30 bg-indigo-950/50 text-indigo-300 hover:bg-indigo-900/50 transition-all cursor-pointer">PAUSE (一時停止)</button>
+      </div>
+    </div>
+
+    <!-- ゲーム開始・ポーズ時のオーバーレイ画面 -->
+    <div id="blocker">
+      <!-- 1. タイトル画面 -->
+      <div id="title-screen" class="menu-container">
+        <div class="title-glow-effect"></div>
+        <h1 class="title-main">本気実話の特殊任務</h1>
+        <p class="title-produce">produce 夢幻ys</p>
+        
+        <!-- Animated Sprite Area -->
+        <div class="sprite-showcase">
+          <div class="maji-character-wrapper">
+            <img src="/src/assets/images/maji_jitsuwa_1782363814854.jpg" class="maji-title-sprite" alt="本気実話" />
+            <div class="maji-character-tag">本気実話 (マジ ジツワ)</div>
+          </div>
+        </div>
+
+        <button id="btn-start-game" class="btn-primary pulse">特殊任務を開始する</button>
+
+        <!-- Best 5 High Scores Section -->
+        <div class="highscore-section">
+          <div class="flex justify-center space-x-2 mb-3">
+            <button id="tab-local-scores" class="px-3 py-1 text-xs font-bold uppercase tracking-wider rounded border border-indigo-500 bg-indigo-950/60 text-indigo-200 cursor-pointer transition-all duration-200">LOCAL (ローカル)</button>
+            <button id="tab-global-scores" class="px-3 py-1 text-xs font-bold uppercase tracking-wider rounded border border-white/10 bg-transparent text-gray-400 cursor-pointer transition-all duration-200">GLOBAL (世界ランキング)</button>
+          </div>
+          <table class="highscore-table">
+            <thead>
+              <tr>
+                <th>RANK</th>
+                <th>AGENT NAME</th>
+                <th>SCORE</th>
+              </tr>
+            </thead>
+            <tbody id="title-highscores-body">
+              <!-- 動的に追加 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 2. ポーズ / 設定画面 -->
+      <div id="pause-screen" class="menu-container" style="display: none;">
+        <h1 class="title">一時停止中</h1>
+        <p class="subtitle">画面をクリックして任務再開</p>
+        
+        <div class="menu-sections">
+          <!-- Player Status -->
+          <div class="menu-section">
+            <h2 class="section-title">PLAYER STATUS</h2>
+            <div class="status-grid">
+              <div class="status-item">
+                <span class="status-label">HP:</span>
+                <span id="status-hp" class="status-value text-green-400">100 / 100</span>
+              </div>
+              <div class="status-item">
+                <span class="status-label">WEAPON:</span>
+                <span id="status-weapon" class="status-value">NONE</span>
+              </div>
+              <div class="status-item">
+                <span class="status-label">AMMO:</span>
+                <span id="status-ammo" class="status-value">0</span>
+              </div>
+              <div class="status-item">
+                <span class="status-label">HAS KEY:</span>
+                <span id="status-key" class="status-value text-gray-400">NO</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Game Statistics -->
+          <div class="menu-section">
+            <h2 class="section-title">GAME STATISTICS</h2>
+            <div class="status-grid">
+              <div class="status-item">
+                <span class="status-label">CURRENT LEVEL:</span>
+                <span id="status-level" class="status-value">1</span>
+              </div>
+              <div class="status-item">
+                <span class="status-label">ALIVE ENEMIES:</span>
+                <span id="status-enemies" class="status-value text-red-400">0</span>
+              </div>
+              <div class="status-item">
+                <span class="status-label">TOTAL SCORE:</span>
+                <span id="status-score" class="status-value text-yellow-400">0</span>
+              </div>
+              <div class="status-item">
+                <span class="status-label">HIGH SCORE:</span>
+                <span id="status-highscore" class="status-value text-yellow-600">0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Config Section -->
+          <div class="menu-section">
+            <h2 class="section-title">CONFIG</h2>
+            <div class="config-controls">
+              <div class="config-item">
+                <label for="sensitivity-slider" class="config-label">MOUSE SENSITIVITY</label>
+                <div class="slider-container">
+                  <input type="range" id="sensitivity-slider" min="5" max="50" value="20" class="custom-slider" />
+                  <span id="sensitivity-val" class="slider-value">2.0</span>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Character Profile Info in Config -->
+            <div class="maji-profile-card">
+              <img src="/src/assets/images/maji_jitsuwa_1782363814854.jpg" class="maji-profile-img-mini" alt="本気実話" />
+              <div class="maji-profile-info">
+                <div class="maji-profile-name">本気実話（マジ ジツワ）</div>
+                <div class="maji-profile-desc">※ この人があなた (PLAYER) です。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls-guide">
+          <div class="control-item">
+            <span class="key">↑</span>
+            <span class="key">←</span>
+            <span class="key">↓</span>
+            <span class="key">→</span>
+            <span class="desc">前進・後退・左右旋回</span>
+          </div>
+          <div class="control-item">
+            <span class="key">W</span>
+            <span class="key">A</span>
+            <span class="key">S</span>
+            <span class="key">D</span>
+            <span class="desc">視点の上下左右調整</span>
+          </div>
+          <div class="control-item">
+            <span class="key long">Space</span>
+            <span class="desc">攻撃 (銃を撃つ / 弾切れ時はナイフ)</span>
+          </div>
+          <div class="control-item">
+            <span class="key long">Shift</span>
+            <span class="desc">ダッシュ移動</span>
+          </div>
+        </div>
+        <p class="esc-note">※ ESCキーで一時停止</p>
+      </div>
+
+      <!-- 3. ゲームオーバー画面 -->
+      <div id="gameover-screen" class="menu-container" style="display: none;">
+        <h1 class="title text-red-500">GAME OVER</h1>
+        <p id="gameover-subtitle" class="subtitle">ミッション失敗</p>
+        
+        <div class="gameover-stats">
+          <p>到達ステージ: <span id="gameover-level" class="text-indigo-400 font-bold">1</span></p>
+          <p>最終スコア: <span id="gameover-score" class="text-yellow-400 font-bold">0</span></p>
+        </div>
+
+        <!-- Firebase Global Leaderboard Registration -->
+        <div id="firebase-register-panel" class="my-5 p-4 rounded-lg bg-indigo-950/30 border border-indigo-500/20 max-w-sm mx-auto text-center">
+          <h3 class="text-sm font-bold text-indigo-300 mb-2">🏆 世界ランキングにスコアを登録</h3>
+          <div class="flex flex-col items-center space-y-2 justify-center sm:flex-row sm:space-y-0 sm:space-x-2">
+            <input type="text" id="leaderboard-name-input" maxlength="12" placeholder="エージェント名を入力" class="px-3 py-1.5 bg-black/50 border border-indigo-500/40 rounded text-white text-sm outline-none focus:border-indigo-400 text-center w-48" value="本気実話(YOU)" />
+            <button id="btn-submit-global" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded transition-all cursor-pointer">登録する</button>
+          </div>
+          <p id="leaderboard-status" class="text-xs text-gray-400 mt-2">ランキング登録で全世界のプレイヤーと競いましょう！</p>
+        </div>
+
+        <button id="btn-retry" class="btn-primary pulse btn-red">再挑戦する</button>
+      </div>
+    </div>
+    
+    <!-- スマホ・タッチ操作用UI -->
+    <div id="touch-controls" style="display: none;">
+      <!-- 左下: 移動用十字キー(D-PAD) -->
+      <div id="touch-dpad">
+        <button id="touch-up" class="touch-btn select-none">▲</button>
+        <div class="dpad-middle">
+          <button id="touch-left" class="touch-btn select-none">◀</button>
+          <div class="dpad-center select-none"></div>
+          <button id="touch-right" class="touch-btn select-none">▶</button>
+        </div>
+        <button id="touch-down" class="touch-btn select-none">▼</button>
+      </div>
+      
+      <!-- 右下: アクションボタン -->
+      <div id="touch-actions">
+        <button id="touch-dash" class="touch-action-btn select-none">DASH</button>
+        <button id="touch-shoot" class="touch-action-btn-shoot select-none">ATTACK</button>
+      </div>
+    </div>
+
+    <!-- メインのゲームスクリプト -->
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

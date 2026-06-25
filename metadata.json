@@ -1,0 +1,6 @@
+{
+  "name": "First-Person 3D Game",
+  "description": "A first-person 3D maze game built with Three.js featuring collision detection, gravity, and pointer lock controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

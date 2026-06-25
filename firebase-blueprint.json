@@ -1,0 +1,23 @@
+{
+  "collections": {
+    "highscores": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "score": { "type": "number" },
+          "level": { "type": "number" },
+          "timestamp": { "type": "number" },
+          "date": { "type": "string" }
+        },
+        "required": ["name", "score", "level", "timestamp", "date"]
+      },
+      "rules": {
+        "read": "true",
+        "create": "true",
+        "update": "false",
+        "delete": "false"
+      }
+    }
+  }
+}
